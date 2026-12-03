@@ -1,5 +1,5 @@
 import { findRainEvent } from './rain-events.js';
-import { formatTemperature, formatDelta, formatHourLabel } from './weather-display.js';
+import { formatTemperature, formatDelta, formatHourLabel, temperatureValue } from './weather-display.js';
 
 // ============================================================================
 // Warmer — headline copy rules for index.html's buildProse().
@@ -700,9 +700,120 @@ const scaleViz = (bands, value, name) => {
   const segs = bands.map((b, k) => `<i class="pd-scale-seg${k === i ? ' on' : ''}"></i>`).join('');
   return `<div class="pd-scale" role="img" aria-label="${name}: ${bands[i].label}, on a scale from ${bands[0].label} to ${bands.at(-1).label}"><div class="pd-scale-bar">${segs}<i class="pd-scale-dot" style="left:${pos.toFixed(1)}%"></i></div><div class="pd-scale-lbl"><span>${bands[0].label}</span><span>${bands.at(-1).label}</span></div></div>`;
 };
+// Feels-like graph, one panel, next 24 hours rolling from now.
+// Feels-like is the hero (thick, tone color); air is a thin faint reference
+// line, and the band between them is the answer to "why colder than the
+// thermometer". Only a few numbers are printed (now, the lowest and highest
+// feels-like, the end point); every other hour is read by tapping or dragging, which
+// moves a marker and rewrites the readout line (wireFeelsGraph). A 0° line
+// appears only when the data sits near freezing. A dashed divider marks
+// midnight with the weekday. Returns '' when the hourly series is too thin
+// to draw (callers fall back to compareViz).
+const FG = { W: 330, X0: 12, X1: 300, PT: 24, PB: 92, AXIS: 122, H: 130, STEP: 3 };
+const weekdayShort = (time, tz) => {
+  try { return new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: tz }).format(new Date(time * 1000)); } catch { return ''; }
+};
+export function feelsGraph(p, tone = 'flat') {
+  const unit = p.temperatureUnit;
+  const rs = Array.isArray(p.rainSeries) ? p.rainSeries.slice(0, 24) : [];
+  const cv = v => temperatureValue(v, unit);
+  const pts = rs.map(pt => ({
+    hour: pt.hour, time: pt.time,
+    air: Number.isFinite(pt.t) ? cv(pt.t) : null,
+    feel: Number.isFinite(pt.feels) ? cv(pt.feels) : null,
+  }));
+  const ok = pts.filter(pt => pt.air != null && pt.feel != null);
+  if (pts.length < 12 || ok.length < 12) return '';
+  const zero = unit === 'F' ? 32 : 0, near = unit === 'F' ? 5 : 3;
+  let lo = Math.min(...ok.flatMap(pt => [pt.air, pt.feel]));
+  let hi = Math.max(...ok.flatMap(pt => [pt.air, pt.feel]));
+  const showZero = lo - near <= zero && zero <= hi + near;
+  if (showZero) { lo = Math.min(lo, zero); hi = Math.max(hi, zero); }
+  const minSpan = unit === 'F' ? 14 : 8; // a flat day must not look like a crash
+  if (hi - lo < minSpan) { const mid = (hi + lo) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
+  const x = i => FG.X0 + ((FG.X1 - FG.X0) * i) / (pts.length - 1);
+  const y = v => FG.PT + ((FG.PB - FG.PT) * (hi - v)) / (hi - lo);
+  const fmt = v => `${Math.round(v)}°`;
+  const f1 = n => n.toFixed(1);
+  const idx = pts.map((pt, i) => i).filter(i => pts[i].air != null && pts[i].feel != null);
+  const path = key => idx.map(i => `${f1(x(i))},${f1(y(pts[i][key]))}`);
+  const air = path('air'), feel = path('feel');
+  const timeLbl = i => (i === 0 ? 'Now' : `${pts[i].hour % 24}:00`);
+  let out = '';
+  if (showZero) out += `<line class="pg-zero" x1="0" x2="${FG.W}" y1="${f1(y(zero))}" y2="${f1(y(zero))}"/><text class="pg-zl" x="${FG.W}" y="${f1(y(zero) - 4)}">${fmt(zero)}</text>`;
+  const mid = pts.findIndex((pt, i) => i > 0 && pt.hour % 24 === 0);
+  if (mid > 0) {
+    const day = pts[mid].time != null ? weekdayShort(pts[mid].time, p.timeZone) : '';
+    out += `<line class="pg-day" x1="${f1(x(mid))}" x2="${f1(x(mid))}" y1="14" y2="${FG.AXIS - 14}"/>${day ? `<text class="pg-cap" x="${f1(x(mid) + 4)}" y="9">${day}</text>` : ''}`;
+  }
+  out += `<polygon class="pg-fill" points="${[...air, ...[...feel].reverse()].join(' ')}"/><polyline class="pg-air" points="${air.join(' ')}"/><polyline class="pg-feel" points="${feel.join(' ')}"/>`;
+  // Printed numbers: now (feels + air), the lowest and highest feels-like of
+  // the window (skipped when they match now or crowd it), and the end point.
+  const first = idx[0], last = idx.at(-1);
+  const byFeel = (cmp) => idx.reduce((a, b) => (cmp(pts[b].feel, pts[a].feel) ? b : a), first);
+  const fp = pts[first];
+  const cand = [...new Set([byFeel((u, v) => u < v), byFeel((u, v) => u > v)])]
+    .filter(i => Math.abs(x(i) - x(first)) >= 30 && Math.abs(pts[i].feel - fp.feel) >= (unit === 'F' ? 4 : 2)); // 1° wiggles are not worth a number
+  const showEnd = last !== first && !cand.includes(last) && cand.every(i => Math.abs(x(last) - x(i)) >= 34);
+  const marks = [...cand.map(i => [i, 'middle']), ...(showEnd ? [[last, 'end']] : [])];
+  const outside = pt => (pt.feel >= pt.air ? -8 : 15); // feels label sits outside the band; air label on the other side
+  const nx = f1(x(first) + 9); // right of the marker line, never on it
+  out += `<text class="pg-lbl" x="${nx}" y="${f1(y(fp.feel) + outside(fp))}" style="text-anchor:start">${fmt(fp.feel)}</text>`
+    + (fmt(fp.air) !== fmt(fp.feel) ? `<text class="pg-lbl-air" x="${nx}" y="${f1(y(fp.air) + (outside(fp) < 0 ? 15 : -8))}" style="text-anchor:start">${fmt(fp.air)}</text>` : '');
+  for (const [i, anchor] of marks) {
+    const pt = pts[i];
+    out += `<circle class="pg-dot" cx="${f1(x(i))}" cy="${f1(y(pt.feel))}" r="2.5"/><text class="pg-lbl" x="${f1(x(i))}" y="${f1(y(pt.feel) + outside(pt))}" style="text-anchor:${anchor}">${fmt(pt.feel)}</text>`;
+  }
+  out += idx.filter(i => i % FG.STEP === 0).map(i => `<text class="pg-axis${i === first ? ' pg-now' : ''}" x="${f1(x(i))}" y="${FG.AXIS}">${i === first ? 'Now' : pts[i].hour % 24}</text>`).join('');
+  out += `<line class="pg-selline" x1="${f1(x(first))}" x2="${f1(x(first))}" y1="${FG.PT - 8}" y2="${FG.PB + 8}"/><circle class="pg-sd-air" cx="${f1(x(first))}" cy="${f1(y(fp.air))}" r="3.5"/><circle class="pg-sd-feel" cx="${f1(x(first))}" cy="${f1(y(fp.feel))}" r="4.5"/>`;
+  const g = idx.map(i => [+f1(x(i)), +f1(y(pts[i].air)), +f1(y(pts[i].feel)), timeLbl(i), fmt(pts[i].air), fmt(pts[i].feel)]);
+  const dataG = JSON.stringify(g).replace(/"/g, '&quot;');
+  const low = ok.reduce((a, b) => (b.feel < a.feel ? b : a));
+  const aria = `Feels-like and air temperature for the next 24 hours. Now feels ${fmt(fp.feel)}, air ${fmt(fp.air)}. Lowest feels-like ${fmt(low.feel)} at ${formatHourLabel(low.hour)}. Use left and right arrow keys to read other hours.`;
+  return `<div class="pd-g pd-${tone}"><p class="pd-readout" aria-live="off"><span class="pr-t">Now</span><span class="pr-f">Feels ${fmt(fp.feel)}</span><span class="pr-a">Air ${fmt(fp.air)}</span></p>`
+    + `<svg class="pd-graph" viewBox="0 0 ${FG.W} ${FG.H}" role="slider" tabindex="0" aria-label="${aria}" aria-valuemin="0" aria-valuemax="${g.length - 1}" aria-valuenow="0" aria-valuetext="Now: feels ${fmt(fp.feel)}, air ${fmt(fp.air)}" data-g="${dataG}">${out}</svg></div>`;
+}
+
+// Browser only. Makes the graph readable hour by hour: tap or drag moves the
+// marker and rewrites the readout line; arrow keys do the same. Call it on the
+// element that holds feelsGraph() output, after inserting the HTML.
+export function wireFeelsGraph(root) {
+  const svg = root.querySelector('.pd-graph');
+  if (!svg || !svg.dataset.g) return;
+  const g = JSON.parse(svg.dataset.g), W = svg.viewBox.baseVal.width;
+  const ro = root.querySelector('.pd-readout');
+  const ln = svg.querySelector('.pg-selline'), df = svg.querySelector('.pg-sd-feel'), da = svg.querySelector('.pg-sd-air');
+  let cur = 0, drag = false;
+  const set = i => {
+    i = Math.max(0, Math.min(g.length - 1, i));
+    if (i === cur) return;
+    cur = i;
+    const [px, ya, yf, t, a, f] = g[i];
+    ln.setAttribute('x1', px); ln.setAttribute('x2', px);
+    df.setAttribute('cx', px); df.setAttribute('cy', yf);
+    da.setAttribute('cx', px); da.setAttribute('cy', ya);
+    ro.children[0].textContent = t; ro.children[1].textContent = `Feels ${f}`; ro.children[2].textContent = `Air ${a}`;
+    svg.setAttribute('aria-valuenow', String(i)); svg.setAttribute('aria-valuetext', `${t}: feels ${f}, air ${a}`);
+  };
+  const at = e => {
+    const r = svg.getBoundingClientRect(), vx = ((e.clientX - r.left) / r.width) * W;
+    let b = 0;
+    g.forEach((pt, i) => { if (Math.abs(pt[0] - vx) < Math.abs(g[b][0] - vx)) b = i; });
+    set(b);
+  };
+  svg.addEventListener('pointerdown', e => { drag = true; try { svg.setPointerCapture(e.pointerId); } catch {} at(e); });
+  svg.addEventListener('pointermove', e => { if (drag || e.pointerType === 'mouse') at(e); });
+  const end = () => { drag = false; };
+  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
+  svg.addEventListener('keydown', e => {
+    const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -99, End: 99 }[e.key];
+    if (d) { e.preventDefault(); set(cur + d); }
+  });
+}
+
 // tone: 'up' (coral) | 'down' (blue) | 'flat' (text color). No sentences: title, numbers, picture.
 const card = ({ title, rows, viz = '', why = '', tone = 'flat', warn = false }) =>
-  `<p class="pd-title pd-t-${tone}${warn ? ' pd-title-warn' : ''}">${title}</p><div class="pd-rows${warn ? ' pd-rows-b' : ''}">${rows}</div>${viz}${why ? `<p class="pd-desc">${why}</p>` : ''}`;
+  `<p class="pd-title pd-t-${tone}${warn ? ' pd-title-warn' : ''}">${title}</p>${rows ? `<div class="pd-rows${warn ? ' pd-rows-b' : ''}">${rows}</div>` : ''}${viz}${why ? `<p class="pd-desc">${why}</p>` : ''}`;
 
 const atHour = h => (h == null ? '—' : formatHourLabel(h));
 const WARN_DETAIL = {
@@ -725,8 +836,11 @@ export function pillDetailHTML(key, p) {
     const gap = p.feels - air;
     const word = gap >= 2 ? 'Feels warmer' : gap <= -2 ? 'Feels colder' : 'Feels about the same';
     const tone = gap >= 2 ? 'up' : gap <= -2 ? 'down' : 'flat';
-    const rows = row('Air temperature', formatTemperature(air, unit)) + (Number.isFinite(p.wind) ? row('Wind', `${Math.round(p.wind)}km/h`) : '') + (Number.isFinite(p.humidity) ? row('Humidity', `${Math.round(p.humidity)}%`) : '');
-    return { html: card({ title: `${formatTemperature(p.feels, unit)} · ${word}`, rows, viz: compareViz(air, p.feels, tone), tone }), warn: false };
+    // Graph needs the hourly series; without it fall back to the two-dot scale.
+    const graph = feelsGraph(p, tone);
+    const viz = graph || compareViz(air, p.feels, tone);
+    const rows = graph ? '' : row('Air temperature', formatTemperature(air, unit)) + (Number.isFinite(p.wind) ? row('Wind', `${Math.round(p.wind)}km/h`) : '') + (Number.isFinite(p.humidity) ? row('Humidity', `${Math.round(p.humidity)}%`) : '');
+    return { html: card({ title: `${formatTemperature(p.feels, unit)} · ${word}`, rows, viz, tone }), warn: false };
   }
   if (key === 'feelsHigh' || key === 'feelsLow') {
     const hi = key === 'feelsHigh';

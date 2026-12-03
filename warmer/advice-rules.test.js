@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  alertForConditions, bandForTemp, bandViolations, buildProse, decideDay, pillDetailHTML,
+  alertForConditions, bandForTemp, bandViolations, buildProse, decideDay, feelsGraph, pillDetailHTML,
   assertNotSelfEvident, coldWordingAccurate, buildAddendum, cardSentence,
 } from './advice-rules.js';
 
@@ -204,4 +204,51 @@ test('every action and card sentence across many inputs passes the self-evident 
 test('buildAddendum: the LOW caption needs an action line', () => {
   assert.equal(buildAddendum({ consensus: 'LOW', maxSpread: 5, temperatureUnit: 'C' }, false), '');
   assert.match(buildAddendum({ consensus: 'LOW', maxSpread: 5, temperatureUnit: 'C' }, true), /forecasts disagree/);
+});
+
+// ---- feels-like graph ----
+const graphSeries = (nowHour, air, feel) => Array.from({ length: 24 }, (_, i) => ({ hour: nowHour + i, time: 1795600000 + i * 3600, t: air(i), feels: feel(i) }));
+const gData = svg => JSON.parse(/data-g="([^"]+)"/.exec(svg)[1].replace(/&quot;/g, '"'));
+test('feels dropdown draws one feels-like graph from the hourly series', () => {
+  const p = baseP({ feels: -3, tMax: 1, nowTemp: 1, nowHour: 13, timeZone: 'Europe/Berlin', rainSeries: graphSeries(13, i => 1 - i * 0.25, i => -3 - i * 0.25) });
+  const { html } = pillDetailHTML('feels', p);
+  assert.match(html, /<div class="pd-g pd-down">/);
+  assert.equal((html.match(/<svg /g) || []).length, 1, 'one panel');
+  assert.ok(!/pd-row/.test(html), 'rows are replaced by the graph');
+  assert.ok(!/pg-conn/.test(html), 'no connector lines');
+  assert.match(html, /<polygon class="pg-fill"/);
+  assert.match(html, />Now</);
+  assert.match(html, /class="pg-axis"[^>]*>16</, '24h hour numbers on the axis');
+  assert.match(html, /pg-day/, 'midnight divider when the window crosses midnight');
+  assert.match(html, /<p class="pd-readout"[^>]*><span class="pr-t">Now<\/span><span class="pr-f">Feels -3°<\/span><span class="pr-a">Air 1°<\/span>/);
+});
+test('feels graph prints at most four numbers; every hour is in data-g for tap reading', () => {
+  const svg = feelsGraph(baseP({ temperatureUnit: 'C', rainSeries: graphSeries(13, i => 1 - i * 0.25, i => -3 - i * 0.25) }), 'down');
+  assert.ok((svg.match(/class="pg-lbl(-air)?"/g) || []).length <= 4);
+  const g = gData(svg);
+  assert.equal(g.length, 24);
+  assert.deepEqual([g[0][3], g[1][3], g[11][3]], ['Now', '14:00', '0:00']);
+  assert.equal(g[0][5], '-3°');
+});
+test('feels graph: air and feels share one scale, equal values sit at the same height', () => {
+  const g = gData(feelsGraph(baseP({ temperatureUnit: 'C', rainSeries: graphSeries(10, i => 5 + (i % 3), i => 5 + (i % 3)) }), 'flat'));
+  assert.ok(g.every(r => r[1] === r[2]));
+});
+test('feels graph shows a 0° line only near freezing', () => {
+  const cold = feelsGraph(baseP({ temperatureUnit: 'C', rainSeries: graphSeries(13, i => 1 - i * 0.2, i => -3 - i * 0.2) }), 'down');
+  const mild = feelsGraph(baseP({ temperatureUnit: 'C', rainSeries: graphSeries(13, i => 16 + (i % 4), i => 14 + (i % 4)) }), 'down');
+  assert.match(cold, /class="pg-zero"/);
+  assert.ok(!/pg-zero/.test(mild));
+});
+test('feels graph falls back to the two-dot scale without hourly data', () => {
+  const { html } = pillDetailHTML('feels', baseP({ feels: 9, tMax: 12, nowTemp: 12, wind: 20, humidity: 70 }));
+  assert.ok(!/pd-graph/.test(html) && /pd-row/.test(html));
+  const thin = feelsGraph(baseP({ rainSeries: graphSeries(10, i => (i < 5 ? 5 : null), () => 3) }), 'flat');
+  assert.equal(thin, '');
+});
+test('feels graph converts to Fahrenheit', () => {
+  const svg = feelsGraph(baseP({ temperatureUnit: 'F', rainSeries: graphSeries(10, () => 0, () => -10) }), 'down');
+  assert.match(svg, />32°</);
+  assert.match(svg, />14°</);
+  assert.match(svg, /class="pg-zero"/, 'freezing line sits at 32°F');
 });
