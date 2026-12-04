@@ -207,48 +207,99 @@ test('buildAddendum: the LOW caption needs an action line', () => {
 });
 
 // ---- feels-like graph ----
-const graphSeries = (nowHour, air, feel) => Array.from({ length: 24 }, (_, i) => ({ hour: nowHour + i, time: 1795600000 + i * 3600, t: air(i), feels: feel(i) }));
+// 12 h back, now, 24 h ahead (37 points); o = hours from now.
+const tSeries = (nowHour, air, feel, back = 12, ahead = 24) => Array.from({ length: back + ahead + 1 }, (_, k) => {
+  const o = k - back;
+  return { hour: (((nowHour + o) % 24) + 24) % 24, time: 1795600000 + o * 3600, t: air(o), feels: feel(o) };
+});
 const gData = svg => JSON.parse(/data-g="([^"]+)"/.exec(svg)[1].replace(/&quot;/g, '"'));
-test('feels dropdown draws one feels-like graph from the hourly series', () => {
-  const p = baseP({ feels: -3, tMax: 1, nowTemp: 1, nowHour: 13, timeZone: 'Europe/Berlin', rainSeries: graphSeries(13, i => 1 - i * 0.25, i => -3 - i * 0.25) });
-  const { html } = pillDetailHTML('feels', p);
-  assert.match(html, /<div class="pd-g pd-down">/);
+const axisLabels = svg => [...svg.matchAll(/class="pg-axis[^"]*"[^>]*>([^<]+)</g)].map(m => m[1]);
+const berlin = () => baseP({ feels: -3, tMax: 1, nowTemp: 1, nowHour: 13, timeZone: 'Europe/Berlin', tempNowIndex: 12, tempSeries: tSeries(13, o => 1 - Math.abs(o) * 0.2, o => -3 - Math.abs(o) * 0.2) });
+
+test('feels dropdown draws one swipeable graph; Temp comes before Feels and Feels is the accent', () => {
+  const { html } = pillDetailHTML('feels', berlin());
+  assert.match(html, /<div class="pd-g pd-down" data-hero="feels">/);
   assert.equal((html.match(/<svg /g) || []).length, 1, 'one panel');
   assert.ok(!/pd-row/.test(html), 'rows are replaced by the graph');
-  assert.ok(!/pg-conn/.test(html), 'no connector lines');
+  assert.match(html, /class="pg-scroll"/);
+  assert.match(html, /<span class="pr-t">Now<\/span><span class="pr-a">Temp 1°<\/span><span class="pr-f pr-hero">Feels -3°<\/span>/);
   assert.match(html, /<polygon class="pg-fill"/);
-  assert.match(html, />Now</);
-  assert.match(html, /class="pg-axis"[^>]*>16</, '24h hour numbers on the axis');
-  assert.match(html, /pg-day/, 'midnight divider when the window crosses midnight');
-  assert.match(html, /<p class="pd-readout"[^>]*><span class="pr-t">Now<\/span><span class="pr-f">Feels -3°<\/span><span class="pr-a">Air 1°<\/span>/);
+  assert.match(html, /class="pg-axis pg-now"[^>]*>Now</);
 });
-test('feels graph prints at most four numbers; every hour is in data-g for tap reading', () => {
-  const svg = feelsGraph(baseP({ temperatureUnit: 'C', rainSeries: graphSeries(13, i => 1 - i * 0.25, i => -3 - i * 0.25) }), 'down');
-  assert.ok((svg.match(/class="pg-lbl(-air)?"/g) || []).length <= 4);
-  const g = gData(svg);
-  assert.equal(g.length, 24);
-  assert.deepEqual([g[0][3], g[1][3], g[11][3]], ['Now', '14:00', '0:00']);
-  assert.equal(g[0][5], '-3°');
+test('temperature hero puts the accent on Temp', () => {
+  const svg = feelsGraph(berlin(), 'down', 'temp');
+  assert.match(svg, /data-hero="temp"/);
+  assert.match(svg, /<span class="pr-a pr-hero">Temp 1°<\/span><span class="pr-f">Feels -3°<\/span>/);
+  assert.notEqual(/class="pg-main" points="([^"]+)"/.exec(svg)[1], /class="pg-main" points="([^"]+)"/.exec(feelsGraph(berlin(), 'down', 'feels'))[1]);
 });
-test('feels graph: air and feels share one scale, equal values sit at the same height', () => {
-  const g = gData(feelsGraph(baseP({ temperatureUnit: 'C', rainSeries: graphSeries(10, i => 5 + (i % 3), i => 5 + (i % 3)) }), 'flat'));
+test('feels graph covers 12 h back to 24 h ahead with Now at index 12', () => {
+  const g = gData(feelsGraph(berlin(), 'down'));
+  assert.equal(g.n, 12);
+  assert.equal(g.g.length, 37);
+  assert.equal(g.g[12][3], 'Now');
+  assert.match(g.g[0][3], /^[A-Z][a-z]{2} \d\d:00$/);
+  assert.equal(g.g[12][5], '-3°');
+  assert.equal(g.g[12][4], '1°');
+});
+test('time labels are clock-aligned HH:00 and never crowd Now', () => {
+  const labels = axisLabels(feelsGraph(baseP({ nowHour: 17, tempNowIndex: 12, tempSeries: tSeries(17, () => 4, () => 2) }), 'down'));
+  const times = labels.filter(l => l !== 'Now');
+  assert.ok(times.length >= 10);
+  for (const l of times) assert.match(l, /^\d\d:00$/);
+  assert.ok(times.every(l => Number(l.slice(0, 2)) % 3 === 0), 'multiples of 3');
+  assert.ok(!times.includes('18:00'), 'a tick 1 h from Now is dropped (now = 17)');
+  assert.ok(times.includes('15:00'), 'a tick 2 h from Now is kept');
+  assert.ok(labels.includes('Now'));
+});
+test('midnight shows a divider with both weekdays', () => {
+  const svg = feelsGraph(berlin(), 'down');
+  assert.equal((svg.match(/class="pg-day"/g) || []).length, 1, 'window 01:00 to 13:00 next day crosses one midnight');
+  const late = feelsGraph(baseP({ nowHour: 2, tempNowIndex: 12, tempSeries: tSeries(2, () => 3, () => 1) }), 'down');
+  assert.equal((late.match(/class="pg-day"/g) || []).length, 2, 'now 02:00 -> 14:00 yesterday to 02:00 tomorrow crosses two');
+  assert.match(svg, /pg-cap pg-cap-l"[^>]*>[A-Z][a-z]{2}</);
+  assert.match(svg, /pg-cap pg-cap-r"[^>]*>[A-Z][a-z]{2}</);
+});
+test('feels graph prints the hero value on ticks and the low ahead, not every hour', () => {
+  const svg = feelsGraph(berlin(), 'down');
+  const n = (svg.match(/class="pg-lbl/g) || []).length;
+  assert.ok(n >= 8 && n <= 16, `printed ${n}`);
+  assert.equal((svg.match(/pg-ext/g) || []).length, 1, 'one low is emphasised');
+  const flat = feelsGraph(baseP({ nowHour: 10, tempNowIndex: 12, tempSeries: tSeries(10, () => 14, () => 13) }), 'flat');
+  assert.ok(!/pg-ext/.test(flat), 'no extreme on a flat day');
+});
+test('air and feels share one scale: equal values sit at the same height', () => {
+  const g = gData(feelsGraph(baseP({ temperatureUnit: 'C', nowHour: 10, tempNowIndex: 12, tempSeries: tSeries(10, o => 5 + (Math.abs(o) % 3), o => 5 + (Math.abs(o) % 3)) }), 'flat')).g;
   assert.ok(g.every(r => r[1] === r[2]));
 });
 test('feels graph shows a 0° line only near freezing', () => {
-  const cold = feelsGraph(baseP({ temperatureUnit: 'C', rainSeries: graphSeries(13, i => 1 - i * 0.2, i => -3 - i * 0.2) }), 'down');
-  const mild = feelsGraph(baseP({ temperatureUnit: 'C', rainSeries: graphSeries(13, i => 16 + (i % 4), i => 14 + (i % 4)) }), 'down');
+  const cold = feelsGraph(berlin(), 'down');
+  const mild = feelsGraph(baseP({ nowHour: 13, tempNowIndex: 12, tempSeries: tSeries(13, o => 16 + (Math.abs(o) % 4), o => 14 + (Math.abs(o) % 4)) }), 'down');
   assert.match(cold, /class="pg-zero"/);
-  assert.ok(!/pg-zero/.test(mild));
+  assert.match(cold, /class="pg-zl"[^>]*>0°</);
+  assert.ok(!/pg-zero|pg-zl/.test(mild));
 });
-test('feels graph falls back to the two-dot scale without hourly data', () => {
+test('feels graph keeps index alignment across missing hours', () => {
+  const s = tSeries(13, () => 3, () => 1); s[5].t = null; s[6].feels = null; s[0].t = null;
+  const g = gData(feelsGraph(baseP({ nowHour: 13, tempNowIndex: 12, tempSeries: s }), 'down'));
+  assert.equal(g.g.length, 37);
+  assert.ok(g.g.every(r => r[4] !== 'NaN°' && r[5] !== 'NaN°'));
+});
+test('without tempSeries the graph draws rainSeries with Now at the left end', () => {
+  const rs = Array.from({ length: 24 }, (_, i) => ({ hour: 13 + i, time: 1795600000 + i * 3600, t: 1 - i * 0.2, feels: -3 - i * 0.2 }));
+  const g = gData(feelsGraph(baseP({ rainSeries: rs }), 'down'));
+  assert.equal(g.n, 0);
+  assert.equal(g.g.length, 24);
+});
+test('feels dropdown falls back to the two-dot scale without hourly data', () => {
   const { html } = pillDetailHTML('feels', baseP({ feels: 9, tMax: 12, nowTemp: 12, wind: 20, humidity: 70 }));
   assert.ok(!/pd-graph/.test(html) && /pd-row/.test(html));
-  const thin = feelsGraph(baseP({ rainSeries: graphSeries(10, i => (i < 5 ? 5 : null), () => 3) }), 'flat');
+  const thin = feelsGraph(baseP({ tempNowIndex: 12, tempSeries: tSeries(10, o => (o < -8 ? 5 : null), () => 3) }), 'flat');
   assert.equal(thin, '');
 });
 test('feels graph converts to Fahrenheit', () => {
-  const svg = feelsGraph(baseP({ temperatureUnit: 'F', rainSeries: graphSeries(10, () => 0, () => -10) }), 'down');
-  assert.match(svg, />32°</);
-  assert.match(svg, />14°</);
+  const svg = feelsGraph(baseP({ temperatureUnit: 'F', nowHour: 10, tempNowIndex: 12, tempSeries: tSeries(10, () => 0, () => -10) }), 'down');
+  const g = gData(svg).g;
+  assert.equal(g[12][4], '32°');
+  assert.equal(g[12][5], '14°');
   assert.match(svg, /class="pg-zero"/, 'freezing line sits at 32°F');
 });

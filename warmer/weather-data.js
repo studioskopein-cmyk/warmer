@@ -111,6 +111,16 @@ export function parse(data,airData,now=new Date()){
       uv:Number.isFinite(airUv)?airUv:at('uv_index','gfs_seamless',current+i),
       inWindow:i===0||winKeys.has(pt.hour)};
   });
+  // Air and feels-like around now for the dropdown graph: 12 h back (past_days=1
+  // covers it) to 24 h ahead. Kept apart from rainSeries, which starts at now and
+  // feeds the advice rules. hour is the local clock hour (0-23).
+  const tempSeries=[];let tempNowIndex=0;
+  for(let k=-12;k<=24;k++){
+    const gi=current+k;if(gi<0||gi>=times.length)continue;
+    if(k===0)tempNowIndex=tempSeries.length;
+    tempSeries.push({time:times[gi],hour:locationClock(new Date(times[gi]*1000),timeZone).hour,
+      t:at('temperature_2m',primaryId,gi),feels:at('apparent_temperature',primaryId,gi)});
+  }
   const win=rainSeries.filter(pt=>pt.inWindow);
   const extreme=(key,fn,pts=win)=>{let best=null;for(const pt of pts)if(Number.isFinite(pt[key])&&(best==null||fn(pt[key],best[key])))best=pt;return best};
   const feelsHi=extreme('feels',(a,b)=>a>b),feelsLo=extreme('feels',(a,b)=>a<b),gustHi=extreme('gust',(a,b)=>a>b);
@@ -140,6 +150,6 @@ export function parse(data,airData,now=new Date()){
   const nowTemp=Math.round(primary.hourly[0].t);
   const yesterdayNowTemp=tempAtHour(h,-1);
   return{tMax,tMin,yMax,nowTemp,yesterdayNowTemp,tCode:daily('weathercode',primaryId,today)??0,feels,wind,gust,dewPoint,slots,diff:Number.isFinite(yesterdayNowTemp)?nowTemp-yesterdayNowTemp:tMax-yMax,
-    now,nowHour:h,timeZone,band,forecastWindow:'next24h',primaryModel:primaryId,todayMorningTemp:tempAtHour(8),tomorrowMorningTemp:tempAtHour(8,1),hourlyByModel,maxSpread,rainSpread,maxRain,rainSeries,
+    now,nowHour:h,timeZone,band,forecastWindow:'next24h',primaryModel:primaryId,todayMorningTemp:tempAtHour(8),tomorrowMorningTemp:tempAtHour(8,1),hourlyByModel,maxSpread,rainSpread,maxRain,rainSeries,tempSeries,tempNowIndex,
     consensus,modelMaxToday,uvIndex,ahead,humidity,europeanAqi:airQuality.europeanAqi,pollenSpecies:airQuality.pollenSpecies};
 }

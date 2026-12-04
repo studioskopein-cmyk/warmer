@@ -700,115 +700,166 @@ const scaleViz = (bands, value, name) => {
   const segs = bands.map((b, k) => `<i class="pd-scale-seg${k === i ? ' on' : ''}"></i>`).join('');
   return `<div class="pd-scale" role="img" aria-label="${name}: ${bands[i].label}, on a scale from ${bands[0].label} to ${bands.at(-1).label}"><div class="pd-scale-bar">${segs}<i class="pd-scale-dot" style="left:${pos.toFixed(1)}%"></i></div><div class="pd-scale-lbl"><span>${bands[0].label}</span><span>${bands.at(-1).label}</span></div></div>`;
 };
-// Feels-like graph, one panel, next 24 hours rolling from now.
-// Feels-like is the hero (thick, tone color); air is a thin faint reference
-// line, and the band between them is the answer to "why colder than the
-// thermometer". Only a few numbers are printed (now, the lowest and highest
-// feels-like, the end point); every other hour is read by tapping or dragging, which
-// moves a marker and rewrites the readout line (wireFeelsGraph). A 0° line
-// appears only when the data sits near freezing. A dashed divider marks
-// midnight with the weekday. Returns '' when the hourly series is too thin
-// to draw (callers fall back to compareViz).
-const FG = { W: 330, X0: 12, X1: 300, PT: 24, PB: 92, AXIS: 122, H: 130, STEP: 3 };
+// Temperature graph for the pill dropdowns: one panel you swipe sideways, 12
+// hours back to 24 hours ahead, with "Now" under a fixed center cursor.
+// One line is the hero (thick, tone color: feels-like for the feels pill,
+// temperature for temperature pills); the other is a thin faint reference and
+// the band between them is the gap. The readout above gives Temp and Feels for
+// the hour under the cursor (wireFeelsGraph). Printed numbers: the hero value
+// every 3 clock hours plus its low (colder tone) or high (warmer tone) ahead.
+// Times are 24h "HH:00" on clock-aligned ticks, and midnight carries both
+// weekdays. Both lines share one scale; a 0° line appears only near freezing.
+// Returns '' when the hourly series is too thin to draw (callers fall back to
+// compareViz). Without p.tempSeries it draws rainSeries (next 24 h, Now at the
+// left end).
+const FG = { PXH: 26, PT: 38, PB: 100, AXIS: 136, H: 148, TICK: 3 };
+const pad2 = n => String(n).padStart(2, '0');
 const weekdayShort = (time, tz) => {
   try { return new Intl.DateTimeFormat('en', { weekday: 'short', timeZone: tz }).format(new Date(time * 1000)); } catch { return ''; }
 };
-export function feelsGraph(p, tone = 'flat') {
+export function feelsGraph(p, tone = 'flat', hero = 'feels') {
   const unit = p.temperatureUnit;
-  const rs = Array.isArray(p.rainSeries) ? p.rainSeries.slice(0, 24) : [];
+  const hasT = Array.isArray(p.tempSeries) && p.tempSeries.length >= 12;
+  const src = hasT ? p.tempSeries : (Array.isArray(p.rainSeries) ? p.rainSeries.slice(0, 24) : []);
+  const nowAt = hasT ? Math.max(0, Math.min(src.length - 1, p.tempNowIndex ?? 0)) : 0;
   const cv = v => temperatureValue(v, unit);
-  const pts = rs.map(pt => ({
-    hour: pt.hour, time: pt.time,
+  const pts = src.map(pt => ({
+    hour: ((pt.hour % 24) + 24) % 24, time: pt.time,
     air: Number.isFinite(pt.t) ? cv(pt.t) : null,
     feel: Number.isFinite(pt.feels) ? cv(pt.feels) : null,
   }));
-  const ok = pts.filter(pt => pt.air != null && pt.feel != null);
-  if (pts.length < 12 || ok.length < 12) return '';
+  const valid = pts.filter(pt => pt.air != null && pt.feel != null).length;
+  if (pts.length < 12 || valid < 12 || pts[nowAt].air == null || pts[nowAt].feel == null) return '';
+  for (const k of ['air', 'feel']) { // carry the nearest reading over gaps so the scroll index stays aligned
+    for (let i = 1; i < pts.length; i++) if (pts[i][k] == null) pts[i][k] = pts[i - 1][k];
+    for (let i = pts.length - 2; i >= 0; i--) if (pts[i][k] == null) pts[i][k] = pts[i + 1][k];
+  }
+  const hk = hero === 'temp' ? 'air' : 'feel', rk = hero === 'temp' ? 'feel' : 'air';
   const zero = unit === 'F' ? 32 : 0, near = unit === 'F' ? 5 : 3;
-  let lo = Math.min(...ok.flatMap(pt => [pt.air, pt.feel]));
-  let hi = Math.max(...ok.flatMap(pt => [pt.air, pt.feel]));
+  let lo = Math.min(...pts.flatMap(pt => [pt.air, pt.feel]));
+  let hi = Math.max(...pts.flatMap(pt => [pt.air, pt.feel]));
   const showZero = lo - near <= zero && zero <= hi + near;
   if (showZero) { lo = Math.min(lo, zero); hi = Math.max(hi, zero); }
   const minSpan = unit === 'F' ? 14 : 8; // a flat day must not look like a crash
   if (hi - lo < minSpan) { const mid = (hi + lo) / 2; lo = mid - minSpan / 2; hi = mid + minSpan / 2; }
-  const x = i => FG.X0 + ((FG.X1 - FG.X0) * i) / (pts.length - 1);
+  const W = FG.PXH * (pts.length - 1);
+  const x = i => FG.PXH * i;
   const y = v => FG.PT + ((FG.PB - FG.PT) * (hi - v)) / (hi - lo);
   const fmt = v => `${Math.round(v)}°`;
   const f1 = n => n.toFixed(1);
-  const idx = pts.map((pt, i) => i).filter(i => pts[i].air != null && pts[i].feel != null);
-  const path = key => idx.map(i => `${f1(x(i))},${f1(y(pts[i][key]))}`);
-  const air = path('air'), feel = path('feel');
-  const timeLbl = i => (i === 0 ? 'Now' : `${pts[i].hour % 24}:00`);
-  let out = '';
-  if (showZero) out += `<line class="pg-zero" x1="0" x2="${FG.W}" y1="${f1(y(zero))}" y2="${f1(y(zero))}"/><text class="pg-zl" x="${FG.W}" y="${f1(y(zero) - 4)}">${fmt(zero)}</text>`;
-  const mid = pts.findIndex((pt, i) => i > 0 && pt.hour % 24 === 0);
-  if (mid > 0) {
-    const day = pts[mid].time != null ? weekdayShort(pts[mid].time, p.timeZone) : '';
-    out += `<line class="pg-day" x1="${f1(x(mid))}" x2="${f1(x(mid))}" y1="14" y2="${FG.AXIS - 14}"/>${day ? `<text class="pg-cap" x="${f1(x(mid) + 4)}" y="9">${day}</text>` : ''}`;
+  const all = pts.map((pt, i) => i);
+  const seg = (a, b) => {
+    const ii = all.filter(i => i >= a && i <= b);
+    if (ii.length < 2) return '';
+    const pl = key => ii.map(i => `${f1(x(i))},${f1(y(pts[i][key]))}`);
+    return `<polygon class="pg-fill" points="${[...pl('air'), ...pl('feel').reverse()].join(' ')}"/><polyline class="pg-ref" points="${pl(rk).join(' ')}"/><polyline class="pg-main" points="${pl(hk).join(' ')}"/>`;
+  };
+  const ticks = all.filter(i => pts[i].hour % FG.TICK === 0 && Math.abs(i - nowAt) >= 2);
+  let out = ticks.map(i => `<line class="pg-grid" x1="${f1(x(i))}" x2="${f1(x(i))}" y1="${FG.PT - 12}" y2="${FG.AXIS - 16}"/>`).join('');
+  if (showZero) out += `<line class="pg-zero" x1="0" x2="${W}" y1="${f1(y(zero))}" y2="${f1(y(zero))}"/>`;
+  for (const i of all.filter(i => i > 0 && pts[i].hour === 0)) { // midnight: both weekdays
+    const before = pts[i - 1].time != null ? weekdayShort(pts[i - 1].time, p.timeZone) : '', after = pts[i].time != null ? weekdayShort(pts[i].time, p.timeZone) : '';
+    out += `<line class="pg-day" x1="${f1(x(i))}" x2="${f1(x(i))}" y1="20" y2="${FG.AXIS - 16}"/>`
+      + (before ? `<text class="pg-cap pg-cap-l" x="${f1(x(i) - 5)}" y="14">${before}</text>` : '')
+      + (after ? `<text class="pg-cap pg-cap-r" x="${f1(x(i) + 5)}" y="14">${after}</text>` : '');
   }
-  out += `<polygon class="pg-fill" points="${[...air, ...[...feel].reverse()].join(' ')}"/><polyline class="pg-air" points="${air.join(' ')}"/><polyline class="pg-feel" points="${feel.join(' ')}"/>`;
-  // Printed numbers: now (feels + air), the lowest and highest feels-like of
-  // the window (skipped when they match now or crowd it), and the end point.
-  const first = idx[0], last = idx.at(-1);
-  const byFeel = (cmp) => idx.reduce((a, b) => (cmp(pts[b].feel, pts[a].feel) ? b : a), first);
-  const fp = pts[first];
-  const cand = [...new Set([byFeel((u, v) => u < v), byFeel((u, v) => u > v)])]
-    .filter(i => Math.abs(x(i) - x(first)) >= 30 && Math.abs(pts[i].feel - fp.feel) >= (unit === 'F' ? 4 : 2)); // 1° wiggles are not worth a number
-  const showEnd = last !== first && !cand.includes(last) && cand.every(i => Math.abs(x(last) - x(i)) >= 34);
-  const marks = [...cand.map(i => [i, 'middle']), ...(showEnd ? [[last, 'end']] : [])];
-  const outside = pt => (pt.feel >= pt.air ? -8 : 15); // feels label sits outside the band; air label on the other side
-  const nx = f1(x(first) + 9); // right of the marker line, never on it
-  out += `<text class="pg-lbl" x="${nx}" y="${f1(y(fp.feel) + outside(fp))}" style="text-anchor:start">${fmt(fp.feel)}</text>`
-    + (fmt(fp.air) !== fmt(fp.feel) ? `<text class="pg-lbl-air" x="${nx}" y="${f1(y(fp.air) + (outside(fp) < 0 ? 15 : -8))}" style="text-anchor:start">${fmt(fp.air)}</text>` : '');
-  for (const [i, anchor] of marks) {
-    const pt = pts[i];
-    out += `<circle class="pg-dot" cx="${f1(x(i))}" cy="${f1(y(pt.feel))}" r="2.5"/><text class="pg-lbl" x="${f1(x(i))}" y="${f1(y(pt.feel) + outside(pt))}" style="text-anchor:${anchor}">${fmt(pt.feel)}</text>`;
+  out += `<g class="pg-past">${seg(0, nowAt)}</g>${seg(nowAt, pts.length - 1)}`;
+  // Low (colder tone) or high (warmer tone) of the hero line ahead, when it differs from now enough to matter.
+  const dir = tone === 'down' ? -1 : tone === 'up' ? 1 : 0;
+  let ext = null;
+  if (dir) {
+    const e = all.filter(i => i >= nowAt).reduce((a, b) => (dir * (pts[b][hk] - pts[a][hk]) > 0 ? b : a), nowAt);
+    if (e !== nowAt && Math.abs(pts[e][hk] - pts[nowAt][hk]) >= (unit === 'F' ? 4 : 2)) ext = e;
   }
-  out += idx.filter(i => i % FG.STEP === 0).map(i => `<text class="pg-axis${i === first ? ' pg-now' : ''}" x="${f1(x(i))}" y="${FG.AXIS}">${i === first ? 'Now' : pts[i].hour % 24}</text>`).join('');
-  out += `<line class="pg-selline" x1="${f1(x(first))}" x2="${f1(x(first))}" y1="${FG.PT - 8}" y2="${FG.PB + 8}"/><circle class="pg-sd-air" cx="${f1(x(first))}" cy="${f1(y(fp.air))}" r="3.5"/><circle class="pg-sd-feel" cx="${f1(x(first))}" cy="${f1(y(fp.feel))}" r="4.5"/>`;
-  const g = idx.map(i => [+f1(x(i)), +f1(y(pts[i].air)), +f1(y(pts[i].feel)), timeLbl(i), fmt(pts[i].air), fmt(pts[i].feel)]);
-  const dataG = JSON.stringify(g).replace(/"/g, '&quot;');
-  const low = ok.reduce((a, b) => (b.feel < a.feel ? b : a));
-  const aria = `Feels-like and air temperature for the next 24 hours. Now feels ${fmt(fp.feel)}, air ${fmt(fp.air)}. Lowest feels-like ${fmt(low.feel)} at ${formatHourLabel(low.hour)}. Use left and right arrow keys to read other hours.`;
-  return `<div class="pd-g pd-${tone}"><p class="pd-readout" aria-live="off"><span class="pr-t">Now</span><span class="pr-f">Feels ${fmt(fp.feel)}</span><span class="pr-a">Air ${fmt(fp.air)}</span></p>`
-    + `<svg class="pd-graph" viewBox="0 0 ${FG.W} ${FG.H}" role="slider" tabindex="0" aria-label="${aria}" aria-valuemin="0" aria-valuemax="${g.length - 1}" aria-valuenow="0" aria-valuetext="Now: feels ${fmt(fp.feel)}, air ${fmt(fp.air)}" data-g="${dataG}">${out}</svg></div>`;
+  const labelAt = new Set([nowAt, ...ticks.filter(i => ext == null || Math.abs(i - ext) >= 2)]);
+  if (ext != null) labelAt.add(ext);
+  for (const i of [...labelAt].sort((a, b) => a - b)) {
+    const pt = pts[i], above = pt[hk] >= pt[rk], isExt = i === ext;
+    out += `<circle class="pg-dot" cx="${f1(x(i))}" cy="${f1(y(pt[hk]))}" r="${isExt ? 3 : 2}"/>`
+      + `<text class="pg-lbl${isExt ? ' pg-ext' : ''}" x="${f1(x(i))}" y="${f1(y(pt[hk]) + (above ? -9 : 17))}">${fmt(pt[hk])}</text>`;
+  }
+  out += [...ticks, nowAt].map(i => `<text class="pg-axis${i === nowAt ? ' pg-now' : ''}" x="${f1(x(i))}" y="${FG.AXIS}">${i === nowAt ? 'Now' : `${pad2(pts[i].hour)}:00`}</text>`).join('');
+  const np = pts[nowAt];
+  out += `<circle class="pg-sd-ref" cx="${f1(x(nowAt))}" cy="${f1(y(np[rk]))}" r="3.5"/><circle class="pg-sd-main" cx="${f1(x(nowAt))}" cy="${f1(y(np[hk]))}" r="5"/>`;
+  const label = (pt, i) => (i === nowAt ? 'Now' : `${pt.time != null ? weekdayShort(pt.time, p.timeZone) : ''} ${pad2(pt.hour)}:00`.trim());
+  const g = pts.map((pt, i) => [+f1(x(i)), +f1(y(pt[hk])), +f1(y(pt[rk])), label(pt, i), fmt(pt.air), fmt(pt.feel)]);
+  const dataG = JSON.stringify({ n: nowAt, px: FG.PXH, g }).replace(/"/g, '&quot;');
+  const snaps = all.map(i => `<span class="pg-snap" style="left:${f1(x(i) - FG.PXH / 2)}px;width:${FG.PXH}px"></span>`).join('');
+  const aria = `Temperature and feels-like, 12 hours back to 24 hours ahead. Swipe sideways or use the arrow keys to read other hours. Now: temperature ${fmt(np.air)}, feels ${fmt(np.feel)}.`;
+  const isFeels = hk === 'feel';
+  return `<div class="pd-g pd-${tone}" data-hero="${isFeels ? 'feels' : 'temp'}">`
+    + `<p class="pd-readout" aria-live="off"><span class="pr-t">Now</span><span class="pr-a${isFeels ? '' : ' pr-hero'}">Temp ${fmt(np.air)}</span><span class="pr-f${isFeels ? ' pr-hero' : ''}">Feels ${fmt(np.feel)}</span></p>`
+    + `<div class="pg-wrap"><div class="pg-scroll" role="slider" tabindex="0" aria-label="${aria}" aria-valuemin="0" aria-valuemax="${pts.length - 1}" aria-valuenow="${nowAt}" aria-valuetext="Now: temperature ${fmt(np.air)}, feels ${fmt(np.feel)}" data-g="${dataG}">`
+    + `<div class="pg-track"><div class="pg-inner" style="width:${W}px;height:${FG.H}px"><svg class="pd-graph" width="${W}" height="${FG.H}" viewBox="0 0 ${W} ${FG.H}" aria-hidden="true">${out}</svg>${snaps}</div></div></div>`
+    + `<span class="pg-cursor" style="top:${FG.PT - 12}px;height:${FG.AXIS - 16 - FG.PT + 12}px"></span>`
+    + (showZero ? `<span class="pg-zl" style="top:${f1(y(zero))}px">${fmt(zero)}</span>` : '')
+    + `</div></div>`;
 }
 
-// Browser only. Makes the graph readable hour by hour: tap or drag moves the
-// marker and rewrites the readout line; arrow keys do the same. Call it on the
-// element that holds feelsGraph() output, after inserting the HTML.
+// Browser only. Call it on the element that holds feelsGraph() output, after
+// inserting the HTML and showing the element. Centers Now, then follows the
+// swipe: the dots ride the lines under the cursor and the readout rewrites
+// itself for the hour nearest the center. Arrow keys step one hour; a mouse
+// can drag.
 export function wireFeelsGraph(root) {
-  const svg = root.querySelector('.pd-graph');
-  if (!svg || !svg.dataset.g) return;
-  const g = JSON.parse(svg.dataset.g), W = svg.viewBox.baseVal.width;
-  const ro = root.querySelector('.pd-readout');
-  const ln = svg.querySelector('.pg-selline'), df = svg.querySelector('.pg-sd-feel'), da = svg.querySelector('.pg-sd-air');
-  let cur = 0, drag = false;
-  const set = i => {
-    i = Math.max(0, Math.min(g.length - 1, i));
-    if (i === cur) return;
+  const sc = root.querySelector('.pg-scroll');
+  if (!sc || !sc.dataset.g) return;
+  const { n, px, g } = JSON.parse(sc.dataset.g);
+  const track = sc.querySelector('.pg-track'), ro = root.querySelector('.pd-readout');
+  const dm = sc.querySelector('.pg-sd-main'), dr = sc.querySelector('.pg-sd-ref');
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  let cur = n, raf = 0, drag = null;
+  const show = i => {
     cur = i;
-    const [px, ya, yf, t, a, f] = g[i];
-    ln.setAttribute('x1', px); ln.setAttribute('x2', px);
-    df.setAttribute('cx', px); df.setAttribute('cy', yf);
-    da.setAttribute('cx', px); da.setAttribute('cy', ya);
-    ro.children[0].textContent = t; ro.children[1].textContent = `Feels ${f}`; ro.children[2].textContent = `Air ${a}`;
-    svg.setAttribute('aria-valuenow', String(i)); svg.setAttribute('aria-valuetext', `${t}: feels ${f}, air ${a}`);
+    const r = g[i];
+    ro.children[0].textContent = r[3]; ro.children[1].textContent = `Temp ${r[4]}`; ro.children[2].textContent = `Feels ${r[5]}`;
+    sc.setAttribute('aria-valuenow', String(i)); sc.setAttribute('aria-valuetext', `${r[3]}: temperature ${r[4]}, feels ${r[5]}`);
   };
-  const at = e => {
-    const r = svg.getBoundingClientRect(), vx = ((e.clientX - r.left) / r.width) * W;
-    let b = 0;
-    g.forEach((pt, i) => { if (Math.abs(pt[0] - vx) < Math.abs(g[b][0] - vx)) b = i; });
-    set(b);
+  const follow = () => {
+    raf = 0;
+    const f = clamp(sc.scrollLeft / px, 0, g.length - 1), i0 = Math.min(g.length - 2, Math.floor(f)), t = f - i0;
+    const mix = k => g[i0][k] + (g[i0 + 1][k] - g[i0][k]) * t;
+    dm.setAttribute('cx', f * px); dr.setAttribute('cx', f * px);
+    dm.setAttribute('cy', mix(1)); dr.setAttribute('cy', mix(2));
+    const i = clamp(Math.round(f), 0, g.length - 1);
+    if (i !== cur) show(i);
   };
-  svg.addEventListener('pointerdown', e => { drag = true; try { svg.setPointerCapture(e.pointerId); } catch {} at(e); });
-  svg.addEventListener('pointermove', e => { if (drag || e.pointerType === 'mouse') at(e); });
-  const end = () => { drag = false; };
-  svg.addEventListener('pointerup', end); svg.addEventListener('pointercancel', end);
-  svg.addEventListener('keydown', e => {
-    const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -99, End: 99 }[e.key];
-    if (d) { e.preventDefault(); set(cur + d); }
+  const size = () => { if (sc.clientWidth) track.style.paddingInline = `${sc.clientWidth / 2}px`; };
+  const snapTo = i => sc.scrollTo({ left: clamp(i, 0, g.length - 1) * px, behavior: 'smooth' });
+  sc.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(follow); }, { passive: true });
+  sc.addEventListener('keydown', e => {
+    const d = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
+    const to = d ? cur + d : e.key === 'Home' ? 0 : e.key === 'End' ? g.length - 1 : null;
+    if (to == null) return;
+    e.preventDefault(); snapTo(to);
   });
+  sc.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button !== 0) return;
+    drag = { x: e.clientX, left: sc.scrollLeft }; sc.classList.add('dragging');
+    try { sc.setPointerCapture(e.pointerId); } catch {}
+  });
+  sc.addEventListener('pointermove', e => { if (drag) sc.scrollLeft = drag.left - (e.clientX - drag.x); });
+  const release = () => { if (!drag) return; drag = null; sc.classList.remove('dragging'); snapTo(Math.round(sc.scrollLeft / px)); };
+  sc.addEventListener('pointerup', release); sc.addEventListener('pointercancel', release);
+  size(); sc.scrollLeft = n * px; follow();
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { size(); sc.scrollLeft = cur * px; }).observe(sc);
+}
+
+// Browser only. The detail card opens right under the pill, like a dropdown:
+// after the pill's own line of text, or after the pill row for pills that sit
+// below the action sentence. parkPillDetail puts it back after the prose
+// (call it before the prose is re-rendered, so the card is not destroyed with it).
+export function placePillDetail(detail, prose, btn) {
+  const row = btn && btn.closest ? btn.closest('.pill-row') : null;
+  if (row) { row.after(detail); return; }
+  let n = btn;
+  while (n && n.parentNode !== prose) n = n.parentNode;
+  let br = n ? n.nextSibling : null;
+  while (br && br.nodeName !== 'BR') br = br.nextSibling;
+  if (br) br.after(detail); else prose.append(detail);
+}
+export function parkPillDetail(detail, prose) {
+  if (detail && prose && detail.parentNode === prose) prose.after(detail);
 }
 
 // tone: 'up' (coral) | 'down' (blue) | 'flat' (text color). No sentences: title, numbers, picture.

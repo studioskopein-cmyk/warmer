@@ -192,7 +192,7 @@ html.evening .pager,html.evening .list-btn{background:rgba(255,255,255,.1);borde
 .pill-x:focus:not(:focus-visible){outline:none}
 .pill-x[aria-expanded=true] .pill-chev{transform:rotate(180deg)}
 .pill-warn{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--coral-t)}
-.pill-detail{margin:0 0 24px;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--card-bg);border:1px solid var(--card-bd);border-radius:16px;font-family:'Aspekta','DM Sans',sans-serif;color:var(--text)}
+.pill-detail{margin:12px 0 20px;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--card-bg);border:1px solid var(--card-bd);border-radius:16px;font-family:'Aspekta','DM Sans',sans-serif;font-size:14px;font-weight:450;font-style:normal;line-height:1.1;letter-spacing:-0.02em;color:var(--text)}
 .pill-detail[hidden]{display:none}
 .pill-detail.warn{border-color:var(--warn-bd)}
 .pill-detail p{margin:0}
@@ -210,31 +210,41 @@ html.evening .pager,html.evening .list-btn{background:rgba(255,255,255,.1);borde
 .pd-dot{position:absolute;top:1px;width:10px;height:10px;margin-left:-5px;border-radius:50%;box-sizing:border-box;border:2px solid currentColor}
 .pd-dot.cur{background:currentColor}
 .pd-up{color:var(--coral-t)}.pd-down{color:var(--blue-t)}.pd-flat{color:var(--text)}
-.pd-g{display:flex;flex-direction:column;gap:8px}
-.pd-readout{display:flex;gap:12px;align-items:baseline;font-size:13px;line-height:20px;margin:0}
-.pd-readout .pr-t{min-width:40px;font-weight:600;color:var(--text)}
-.pd-readout .pr-f{font-weight:600}
-.pd-readout .pr-a{color:var(--text);opacity:.6}
-.pd-graph{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y;cursor:ew-resize;outline:none;-webkit-tap-highlight-color:transparent}
-.pd-graph:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:4px}
+.pd-g{display:flex;flex-direction:column;gap:10px}
+.pd-readout{display:flex;gap:14px;align-items:baseline;font-size:13px;line-height:20px;margin:0;white-space:nowrap}
+.pd-readout .pr-t{min-width:70px;font-weight:600;color:var(--text)}
+.pd-readout .pr-a,.pd-readout .pr-f{color:var(--text);opacity:.6;font-weight:450}
+.pd-readout .pr-hero{color:currentColor;opacity:1;font-weight:700}
+.pg-wrap{position:relative}
+.pg-scroll{overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;scrollbar-width:none;cursor:grab;outline:none}
+.pg-scroll::-webkit-scrollbar{display:none}
+.pg-scroll:focus-visible{outline:2px solid currentColor;outline-offset:4px;border-radius:4px}
+.pg-scroll.dragging{scroll-snap-type:none;cursor:grabbing;user-select:none}
+.pg-track{width:max-content;box-sizing:content-box}
+.pg-inner{position:relative}
+.pg-snap{position:absolute;top:0;height:100%;scroll-snap-align:center}
+.pg-cursor{position:absolute;left:50%;width:0;border-left:1px dashed currentColor;opacity:.55;pointer-events:none}
+.pg-zl{position:absolute;left:0;font-size:11px;line-height:1;color:var(--sec);transform:translateY(-120%);pointer-events:none}
+.pd-graph{display:block;overflow:visible;max-width:none}
 .pd-graph text{font-family:inherit;text-anchor:middle}
-.pd-graph .pg-axis{font-size:11px;fill:var(--sec)}
-.pd-graph .pg-axis.pg-now{fill:var(--text);font-weight:600}
-.pd-graph .pg-cap,.pd-graph .pg-zl{font-size:11px;fill:var(--sec)}
-.pd-graph .pg-cap{text-anchor:start}
-.pd-graph .pg-zl{text-anchor:end}
+.pd-graph .pg-axis{font-size:12px;fill:var(--sec)}
+.pd-graph .pg-axis.pg-now{fill:var(--text);font-weight:700}
+.pd-graph .pg-cap{font-size:11px;fill:var(--sec)}
+.pd-graph .pg-cap-l{text-anchor:end}
+.pd-graph .pg-cap-r{text-anchor:start}
 .pd-graph .pg-lbl{font-size:12px;font-weight:600;fill:currentColor}
-.pd-graph .pg-lbl-air{font-size:11px;fill:var(--text);opacity:.6}
-.pd-graph .pg-fill{fill:currentColor;opacity:.12}
-.pd-graph .pg-air,.pd-graph .pg-feel{fill:none;stroke-linejoin:round;stroke-linecap:round}
-.pd-graph .pg-air{stroke:var(--text);stroke-width:1.25;opacity:.5}
-.pd-graph .pg-feel{stroke:currentColor;stroke-width:2.5}
-.pd-graph .pg-zero,.pd-graph .pg-day{stroke:var(--card-bd);stroke-width:1}
-.pd-graph .pg-day{stroke-dasharray:2 3}
+.pd-graph .pg-lbl.pg-ext{font-size:13px;font-weight:700}
 .pd-graph .pg-dot{fill:currentColor}
-.pd-graph .pg-selline{stroke:currentColor;stroke-width:1;stroke-dasharray:2 3;opacity:.6}
-.pd-graph .pg-sd-feel{fill:currentColor}
-.pd-graph .pg-sd-air{fill:var(--text);opacity:.6}
+.pd-graph .pg-fill{fill:currentColor;opacity:.12}
+.pd-graph .pg-main,.pd-graph .pg-ref{fill:none;stroke-linejoin:round;stroke-linecap:round}
+.pd-graph .pg-main{stroke:currentColor;stroke-width:2.5}
+.pd-graph .pg-ref{stroke:var(--text);stroke-width:1.25;opacity:.5}
+.pd-graph .pg-past{opacity:.5}
+.pd-graph .pg-grid{stroke:var(--card-bd);stroke-width:1;opacity:.6}
+.pd-graph .pg-zero{stroke:var(--card-bd);stroke-width:1}
+.pd-graph .pg-day{stroke:var(--sec);stroke-width:1;stroke-dasharray:2 3;opacity:.7}
+.pd-graph .pg-sd-main{fill:currentColor}
+.pd-graph .pg-sd-ref{fill:var(--text);opacity:.6}
 .pd-scale-bar{position:relative;display:flex;gap:3px;height:6px;margin:6px 6px 0}
 .pd-scale-seg{flex:1;border-radius:3px;background:var(--card-bd)}
 .pd-scale-seg.on{background:currentColor}
@@ -360,7 +370,7 @@ import{MODELS,getTimeBand,locationClock,parse,avgRainHourly}from'./weather-data.
 import{formatTemperature,formatDelta,formatAmount,formatHourLabel,temperatureValue}from'./weather-display.js';
 import{cardAction}from'./card-action.js';
 import{findRainEvent,isRainyHour,rainLevel}from'./rain-events.js';
-import{buildProse,buildAddendum,pillDetailHTML,wireFeelsGraph,isInGeminiPilotScope,validateGeminiLine}from'./advice-rules.js';
+import{buildProse,buildAddendum,pillDetailHTML,wireFeelsGraph,placePillDetail,parkPillDetail,isInGeminiPilotScope,validateGeminiLine}from'./advice-rules.js';
 let currentTimeZone=null,latestWeather=null,view='boot';
 let temperatureUnit;
 try{temperatureUnit=localStorage.getItem('warmer_temperature_unit')==='F'?'F':'C'}catch{temperatureUnit='C'}
@@ -590,15 +600,18 @@ function syncPills(){
 }
 function closePillDetail(){
   openPillKey=null;
-  const el=document.getElementById('pillDetail');if(el){el.hidden=true;el.innerHTML='';el.classList.remove('warn')}
+  const el=document.getElementById('pillDetail');
+  parkPillDetail(el,document.getElementById('prose'));
+  if(el){el.hidden=true;el.innerHTML='';el.classList.remove('warn')}
   syncPills();
 }
-function togglePill(key){
+function togglePill(key,btn){
   if(key==='rain'){if(openPillKey)closePillDetail();setRainOpen(!rainOpen);return}
   if(openPillKey===key){closePillDetail();return}
   const d=latestWeather&&pillDetailHTML(key,latestWeather);if(!d)return;
   if(rainOpen)setRainOpen(false);
   const el=document.getElementById('pillDetail');
+  placePillDetail(el,document.getElementById('prose'),btn||document.querySelector(`#prose .pill-x[data-pill="${key}"]`));
   el.innerHTML=d.html;el.classList.toggle('warn',!!d.warn);el.hidden=false;wireFeelsGraph(el);
   openPillKey=key;syncPills();
 }
@@ -693,7 +706,7 @@ function wireFlowTouch(){wireChart('flowSvg',drawFlowMarker,()=>flowCtx)}
 function renderAdviceLine(p){
   const{html:proseHTML,selected}=buildProse(p);
   const hasAction=proseHTML.includes('class="action"');
-  const pe=document.getElementById('prose');pe.innerHTML=proseHTML;pe.classList.add('fu');
+  const pe=document.getElementById('prose');parkPillDetail(document.getElementById('pillDetail'),pe);pe.innerHTML=proseHTML;pe.classList.add('fu');
   closePillDetail();syncPills();
   const add=buildAddendum(p,hasAction);
   const uel=document.getElementById('uaddon');
@@ -964,7 +977,7 @@ setInterval(autoRefreshCheck,60_000);
 
 // ---- Wiring ----
 function wireApp(){
-  document.getElementById('prose').addEventListener('click',e=>{const b=e.target.closest('.pill-x');if(b)togglePill(b.dataset.pill)});
+  document.getElementById('prose').addEventListener('click',e=>{const b=e.target.closest('.pill-x');if(b)togglePill(b.dataset.pill,b)});
   document.getElementById('rainCols').addEventListener('click',e=>{
     const c=e.target.closest('.rc');if(c)selectRainHour([...document.querySelectorAll('#rainCols .rc')].indexOf(c));
   });
@@ -990,7 +1003,7 @@ function wireApp(){
   document.getElementById('listBtn').addEventListener('click',showList);
   let sx=null,sy=null,st=0;
   const day=document.getElementById('dayScreen');
-  day.addEventListener('touchstart',e=>{if(e.target.closest('svg')){sx=null;return}sx=e.touches[0].clientX;sy=e.touches[0].clientY;st=e.timeStamp},{passive:true});
+  day.addEventListener('touchstart',e=>{if(e.target.closest('svg,.pg-scroll')){sx=null;return}sx=e.touches[0].clientX;sy=e.touches[0].clientY;st=e.timeStamp},{passive:true});
   day.addEventListener('touchend',e=>{
     if(sx==null)return;
     const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy,dt=Math.max(e.timeStamp-st,1);sx=null;
