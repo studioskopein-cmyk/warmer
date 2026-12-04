@@ -304,7 +304,15 @@ test('feels graph converts to Fahrenheit', () => {
   assert.match(svg, /class="pg-zero"/, 'freezing line sits at 32°F');
 });
 
-test('vs-yesterday and feels high/low cards show numbers only, no scale picture', () => {
-  const ch = pillDetailHTML('change', baseP({ diff: -5, nowTemp: 9, yesterdayNowTemp: 14 })).html;
-  assert.ok(/pd-row/.test(ch) && !/pd-viz|pd-graph/.test(ch));
+test('vs-yesterday card shows the swipe graph with Temp as hero, numbers only without hourly data', () => {
+  const withG = pillDetailHTML('change', baseP({ diff: -5, nowTemp: 9, yesterdayNowTemp: 14, nowHour: 10, tempNowIndex: 12, tempSeries: tSeries(10, () => 0, () => -3) })).html;
+  assert.match(withG, /data-hero="temp"/);
+  assert.ok(!/pd-row/.test(withG), 'no duplicated Now/Yesterday rows next to the graph');
+  assert.match(withG, /<span class="pr-a pr-hero">Temp/);
+  const noG = pillDetailHTML('change', baseP({ diff: -5, nowTemp: 9, yesterdayNowTemp: 14 })).html;
+  assert.ok(/pd-row/.test(noG) && !/pd-viz|pd-graph/.test(noG));
+});
+test('feels high/low cards show numbers only, no scale picture', () => {
+  const r = pillDetailHTML('feelsLow', baseP({ ahead: { feelsMin: { value: -4, hour: 6 } }, tempSeries: tSeries(10, () => 0, () => -3), tempNowIndex: 12 }));
+  assert.ok(!r || !/pd-viz/.test(r.html));
 });

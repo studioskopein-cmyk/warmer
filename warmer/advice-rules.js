@@ -902,8 +902,11 @@ export function pillDetailHTML(key, p) {
     const word = d > 0 ? 'warmer' : 'cooler';
     const tone = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
     const hasY = Number.isFinite(p.yesterdayNowTemp);
-    const rows = row('Now', formatTemperature(p.nowTemp, unit)) + (hasY ? row('Yesterday, same hour', formatTemperature(p.yesterdayNowTemp, unit)) : '');
-    return { html: card({ title: d === 0 ? 'Same as yesterday' : `${formatDelta(Math.abs(d), unit)} ${word} than yesterday`, rows, tone }), warn: false };
+    // Temperature is the subject here, so the graph's hero line is Temp. The
+    // title already carries the delta; numbers are the fallback without hourly data.
+    const graph = feelsGraph(p, tone, 'temp');
+    const rows = graph ? '' : row('Now', formatTemperature(p.nowTemp, unit)) + (hasY ? row('Yesterday, same hour', formatTemperature(p.yesterdayNowTemp, unit)) : '');
+    return { html: card({ title: d === 0 ? 'Same as yesterday' : `${formatDelta(Math.abs(d), unit)} ${word} than yesterday`, rows, viz: graph, tone }), warn: false };
   }
   if (key === 'uv') {
     const uv = p.ahead?.uvMax?.value ?? p.uvIndex;
