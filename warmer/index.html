@@ -47,6 +47,8 @@ body{min-height:100vh;background:var(--bg);color:var(--text);font-family:'Aspekt
 .yday-sep{width:1px;height:12px;background:var(--chip-bd)}
 .yday-label{font-size:13px}
 .big-temp{width:fit-content;font-size:72px;font-weight:500;line-height:1.1;letter-spacing:-0.03em;margin-bottom:10px;background:linear-gradient(100deg,var(--text) 40%,var(--temp-grad-end) 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+/* Colder than yesterday: brown to blue-violet (Figma "celcius - colder"). Day theme only; evening keeps its own gradient. */
+html:not(.evening) .big-temp.colder{background-image:url("data:image/svg+xml;utf8,<svg viewBox='0 0 151 79' xmlns='http://www.w3.org/2000/svg' preserveAspectRatio='none'><rect x='0' y='0' height='100%25' width='100%25' fill='url(%23g)'/><defs><radialGradient id='g' gradientUnits='userSpaceOnUse' cx='0' cy='0' r='10' gradientTransform='matrix(13.54 10.55 -8.4121 10.653 15.603 19.5)'><stop stop-color='%237B4B49' offset='0.41049'/><stop stop-color='%23795876' offset='0.55786'/><stop stop-color='%237765A2' offset='0.70524'/><stop stop-color='%237473CF' offset='0.85262'/><stop stop-color='%237280FB' offset='1'/></radialGradient></defs></svg>");background-size:100% 100%;background-repeat:no-repeat}
 .chart-caption{font-size:11px;line-height:1.5;color:var(--muted);margin-bottom:12px}
 .chart-details{font-size:11px;line-height:1.5;color:var(--muted)}
 .chart-details summary{cursor:pointer;padding:4px 0;margin-bottom:8px}
@@ -716,7 +718,9 @@ function renderAdviceLine(p){
 
 function renderTopbar(p){
   document.getElementById('dateEl').textContent=p.now.toLocaleDateString('en-US',{timeZone:p.timeZone,weekday:'short'});
-  document.getElementById('bigTemp').textContent=formatTemperature(p.nowTemp,temperatureUnit);
+  const bigT=document.getElementById('bigTemp');
+  bigT.textContent=formatTemperature(p.nowTemp,temperatureUnit);
+  bigT.classList.toggle('colder',Number.isFinite(p.diff)&&p.diff<0);
   const box=document.getElementById('ydayBox');
   if(!Number.isFinite(p.yesterdayNowTemp)){box.hidden=true;return}
   const d=p.diff;
