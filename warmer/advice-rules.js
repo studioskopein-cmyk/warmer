@@ -674,7 +674,9 @@ export function buildProse(p) {
   const actionPart = d.action || d.pills
     ? `<br><span class="action">${d.action}</span>${d.more ? `<span class="action-more">${d.more}</span>` : ''}${d.pills ? `<span class="pill-row">${d.pills}</span>` : ''}`
     : '';
-  return { html: d.lines.join('<br>') + actionPart, action: [d.action, d.more].filter(Boolean).join(' '), selected: null, card: d.card };
+  // Lines flow as one paragraph: a pill that ends up alone on a line is followed
+  // by the next words, not by a paragraph break. Only the action starts a new line.
+  return { html: d.lines.join(' ') + actionPart, action: [d.action, d.more].filter(Boolean).join(' '), selected: null, card: d.card };
 }
 
 export const cardSentence = p => decideDay(p).card;
@@ -848,9 +850,8 @@ export function placePillDetail(detail, prose, btn) {
   if (row) { row.after(detail); return; }
   let n = btn;
   while (n && n.parentNode !== prose) n = n.parentNode;
-  let br = n ? n.nextSibling : null;
-  while (br && br.nodeName !== 'BR') br = br.nextSibling;
-  if (br) br.after(detail); else prose.append(detail);
+  // Inline pill: the card opens right under it; the sentence carries on below.
+  if (n) n.after(detail); else prose.append(detail);
 }
 export function parkPillDetail(detail, prose) {
   if (detail && prose && detail.parentNode === prose) prose.after(detail);

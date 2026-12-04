@@ -64,7 +64,6 @@ html.evening .big-temp.warmer{background-image:url("data:image/svg+xml;utf8,<svg
 .prose{font-size:40px;font-weight:450;line-height:1.24;letter-spacing:-0.5px;margin-bottom:24px;min-height:180px}
 .prose .g{color:var(--muted-lg)}
 .prose .nb{white-space:nowrap}
-.prose{text-wrap:balance}
 .prose .w{color:var(--text);font-weight:450}
 .prose .action{color:var(--text);font-style:italic;font-weight:400;font-size:36px;font-family:'Gelasio',serif;letter-spacing:-0.05em;line-height:1.1}
 .prose .action-more{display:block;margin-top:10px;color:var(--text);font-style:italic;font-weight:400;font-size:22px;font-family:'Gelasio',serif;letter-spacing:-0.03em;line-height:1.2}
@@ -721,24 +720,17 @@ function renderAdviceLine(p){
   return selected;
 }
 
-// Keep an inline pill with the last two words before it: they and the pill go into a
-// no-wrap span, so a pill that doesn't fit wraps together with them instead
-// of sitting alone on its own line. (placePillDetail climbs to the span.)
+// Keep an inline pill with the word before it: that word and the pill go into a
+// no-wrap span, so a pill that doesn't fit wraps together with the word.
 function glueInlinePills(root){
   root.querySelectorAll(':scope > .pill-x').forEach(btn=>{
     const prev=btn.previousSibling;
     if(!prev||prev.nodeName!=='SPAN')return;
-    const m=prev.textContent.match(/^([\s\S]*?)(\S+\s+\S+|\S+)$/);
+    const m=prev.textContent.match(/^([\s\S]*?)(\S+)$/);
     if(!m)return;
     const wrap=document.createElement('span');wrap.className='nb';
     if(m[1]){const w=prev.cloneNode(false);w.textContent=m[2];prev.textContent=m[1];prev.after(wrap);wrap.append(w,btn)}
     else{prev.before(wrap);wrap.append(prev,btn)}
-    // Two words plus the pill can be wider than the line: then glue one word only.
-    const w=wrap.firstElementChild;
-    if(wrap.getBoundingClientRect().width>root.clientWidth&&/\s/.test(w.textContent.trim())){
-      const t=w.textContent,k=t.search(/\S+$/),head=w.cloneNode(false);
-      head.textContent=t.slice(0,k);w.textContent=t.slice(k);wrap.before(head);
-    }
   });
 }
 
