@@ -553,19 +553,19 @@ function temperatureLines(p, used) {
   if (eDrop >= 5 && eTemp != null) {
     used.add('swing');
     // Same direction as a colder headline: "and", not "but".
-    html += `<br><span class="g">${diff < 0 ? 'and' : 'but'} </span><span class="w">${bandForTemp(eTemp).eveningPhrase}</span><span class="g"> ${eWhen || 'in the evening'}</span>${eveningPill(eTemp, unit)}`;
+    html += ` <span class="g">${diff < 0 ? 'and' : 'but'} </span><span class="w">${bandForTemp(eTemp).eveningPhrase}</span><span class="g"> ${eWhen || 'in the evening'}</span>${eveningPill(eTemp, unit)}`;
   } else if (wind >= 25 || (p.gust ?? 0) >= 39) {
     used.add('wind');
     const g = Math.round(Math.max(p.gust ?? 0, wind));
-    html += `<br><span class="g">but </span><span class="w">windier</span><span class="g"> today</span>${windPill(g, `Wind up to ${g}km/h, details`)}`;
+    html += ` <span class="g">but </span><span class="w">windier</span><span class="g"> today</span>${windPill(g, `Wind up to ${g}km/h, details`)}`;
   } else if (feels != null && feels <= (p.nowTemp ?? tMax) - 4) {
     used.add('feels');
     html += diff < 0
-      ? `<br><span class="g">and the </span><span class="w">wind chill</span><span class="g"> bites</span>${feelsPill(p)}`
-      : `<br><span class="g">but feels </span><span class="w">colder</span><span class="g"> with wind chill</span>${feelsPill(p)}`;
+      ? ` <span class="g">and the </span><span class="w">wind chill</span><span class="g"> bites</span>${feelsPill(p)}`
+      : ` <span class="g">but feels </span><span class="w">colder</span><span class="g"> with wind chill</span>${feelsPill(p)}`;
   } else if (feels != null && !((p.ahead?.feelsMax?.value ?? -99) >= 32 || (p.ahead?.feelsMin?.value ?? 99) <= -5)) {
     // (a heat or cold note says this more usefully in the action line)
-    html += `<br><span class="g">feels </span><span class="w">${bandForTemp(feels).adjective}</span><span class="g"> out.</span>`;
+    html += ` <span class="g">feels </span><span class="w">${bandForTemp(feels).adjective}</span><span class="g"> out.</span>`;
   }
   return html;
 }
