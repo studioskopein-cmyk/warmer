@@ -290,9 +290,9 @@ test('without tempSeries the graph draws rainSeries with Now at the left end', (
   assert.equal(g.n, 0);
   assert.equal(g.g.length, 24);
 });
-test('feels dropdown falls back to the two-dot scale without hourly data', () => {
+test('feels dropdown shows numbers only without hourly data', () => {
   const { html } = pillDetailHTML('feels', baseP({ feels: 9, tMax: 12, nowTemp: 12, wind: 20, humidity: 70 }));
-  assert.ok(!/pd-graph/.test(html) && /pd-row/.test(html));
+  assert.ok(!/pd-graph|pd-viz/.test(html) && /pd-row/.test(html));
   const thin = feelsGraph(baseP({ tempNowIndex: 12, tempSeries: tSeries(10, o => (o < -8 ? 5 : null), () => 3) }), 'flat');
   assert.equal(thin, '');
 });
@@ -302,4 +302,9 @@ test('feels graph converts to Fahrenheit', () => {
   assert.equal(g[12][4], '32°');
   assert.equal(g[12][5], '14°');
   assert.match(svg, /class="pg-zero"/, 'freezing line sits at 32°F');
+});
+
+test('vs-yesterday and feels high/low cards show numbers only, no scale picture', () => {
+  const ch = pillDetailHTML('change', baseP({ diff: -5, nowTemp: 9, yesterdayNowTemp: 14 })).html;
+  assert.ok(/pd-row/.test(ch) && !/pd-viz|pd-graph/.test(ch));
 });

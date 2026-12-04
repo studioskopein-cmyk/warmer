@@ -683,12 +683,6 @@ export const cardSentence = p => decideDay(p).card;
 // Each card answers one question the pill raises, without repeating the
 // headline sentence: exact numbers, what the number means, one picture.
 const row = (label, value) => `<div class="pd-row"><span>${label}</span><span>${value}</span></div>`;
-// Two-point comparison: hollow dot = reference (yesterday / air temp), filled = now / feels.
-const compareViz = (ref, cur, tone) => {
-  const lo = Math.min(ref, cur), hi = Math.max(ref, cur);
-  const pos = v => (hi === lo ? 50 : 8 + (84 * (v - lo)) / (hi - lo));
-  return `<div class="pd-viz pd-${tone}" aria-hidden="true"><i class="pd-seg" style="left:${Math.min(pos(ref), pos(cur))}%;width:${Math.abs(pos(cur) - pos(ref))}%"></i><i class="pd-dot ref" style="left:${pos(ref)}%"></i><i class="pd-dot cur" style="left:${pos(cur)}%"></i></div>`;
-};
 // Low-to-high scale for numbers people can't read on their own (UV, air
 // quality, pollen, wind, snow). Segments are equal width, one per band; the
 // dot sits inside its band in proportion.
@@ -709,8 +703,8 @@ const scaleViz = (bands, value, name) => {
 // every 3 clock hours plus its low (colder tone) or high (warmer tone) ahead.
 // Times are 24h "HH:00" on clock-aligned ticks, and midnight carries both
 // weekdays. Both lines share one scale; a 0° line appears only near freezing.
-// Returns '' when the hourly series is too thin to draw (callers fall back to
-// compareViz). Without p.tempSeries it draws rainSeries (next 24 h, Now at the
+// Returns '' when the hourly series is too thin to draw (callers show numbers
+// only). Without p.tempSeries it draws rainSeries (next 24 h, Now at the
 // left end).
 const FG = { PXH: 26, PT: 38, PB: 100, AXIS: 136, H: 148, TICK: 3 };
 const pad2 = n => String(n).padStart(2, '0');
@@ -887,9 +881,9 @@ export function pillDetailHTML(key, p) {
     const gap = p.feels - air;
     const word = gap >= 2 ? 'Feels warmer' : gap <= -2 ? 'Feels colder' : 'Feels about the same';
     const tone = gap >= 2 ? 'up' : gap <= -2 ? 'down' : 'flat';
-    // Graph needs the hourly series; without it fall back to the two-dot scale.
+    // Graph needs the hourly series; without it the card shows numbers only.
     const graph = feelsGraph(p, tone);
-    const viz = graph || compareViz(air, p.feels, tone);
+    const viz = graph;
     const rows = graph ? '' : row('Air temperature', formatTemperature(air, unit)) + (Number.isFinite(p.wind) ? row('Wind', `${Math.round(p.wind)}km/h`) : '') + (Number.isFinite(p.humidity) ? row('Humidity', `${Math.round(p.humidity)}%`) : '');
     return { html: card({ title: `${formatTemperature(p.feels, unit)} · ${word}`, rows, viz, tone }), warn: false };
   }
@@ -901,7 +895,7 @@ export function pillDetailHTML(key, p) {
     const air = at && Number.isFinite(at.t) ? Math.round(at.t) : null;
     const tone = hi ? 'up' : 'down';
     const rows = row(hi ? 'Hottest around' : 'Coldest around', atHour(pt.hour)) + (air != null ? row('Air temperature then', formatTemperature(air, unit)) : '');
-    return { html: card({ title: `${formatTemperature(pt.value, unit)} · ${hi ? 'Feels hot' : 'Feels bitter'}`, rows, viz: air != null ? compareViz(air, pt.value, tone) : '', tone }), warn: false };
+    return { html: card({ title: `${formatTemperature(pt.value, unit)} · ${hi ? 'Feels hot' : 'Feels bitter'}`, rows, tone }), warn: false };
   }
   if (key === 'change') {
     const d = p.diff;
@@ -909,7 +903,7 @@ export function pillDetailHTML(key, p) {
     const tone = d > 0 ? 'up' : d < 0 ? 'down' : 'flat';
     const hasY = Number.isFinite(p.yesterdayNowTemp);
     const rows = row('Now', formatTemperature(p.nowTemp, unit)) + (hasY ? row('Yesterday, same hour', formatTemperature(p.yesterdayNowTemp, unit)) : '');
-    return { html: card({ title: d === 0 ? 'Same as yesterday' : `${formatDelta(Math.abs(d), unit)} ${word} than yesterday`, rows, viz: hasY ? compareViz(p.yesterdayNowTemp, p.nowTemp, tone) : '', tone }), warn: false };
+    return { html: card({ title: d === 0 ? 'Same as yesterday' : `${formatDelta(Math.abs(d), unit)} ${word} than yesterday`, rows, tone }), warn: false };
   }
   if (key === 'uv') {
     const uv = p.ahead?.uvMax?.value ?? p.uvIndex;
