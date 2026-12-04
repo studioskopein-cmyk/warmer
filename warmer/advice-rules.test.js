@@ -324,3 +324,8 @@ test('plain temperature change pills use arrow icons, thermometers stay on feels
   const dn = buildProse(baseP({ diff: -5, nowTemp: 4, yesterdayNowTemp: 9 })).html;
   assert.match(dn, /data-pill="change"[^>]*><span class="pi pi-svg"/);
 });
+
+test('a calm day still gets a clothing action line', () => {
+  const html = buildProse(baseP({ diff: 0, nowTemp: 18, feels: 18 })).html;
+  assert.match(html, /<span class="action">[^<]+<\/span>/);
+});

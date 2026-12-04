@@ -588,6 +588,17 @@ function neutralCard(p) {
   return 'Nothing special needed.';
 }
 
+// The action line when nothing else earns one: what to wear at this feel.
+function clothingAction(p) {
+  const feels = Number.isFinite(p.feels) ? p.feels : p.nowTemp;
+  if (!Number.isFinite(feels)) return '';
+  if (feels <= 0) return 'Hat and gloves weather.';
+  if (feels <= 8) return 'Pack your jacket.';
+  if (feels <= 15) return 'Bring a light jacket.';
+  if (feels >= 22) return 'T-shirt weather.';
+  return 'A light layer is plenty.';
+}
+
 // Card for a temperature-led day: it repeats the headline's comparison when
 // that is the news, and adds the most pressing heads-up if there is one.
 function temperatureCard(p, notes) {
@@ -666,7 +677,7 @@ export function decideDay(p) {
   }
   // The lead's action is the big line; any further sentence is set smaller.
   const texts = [action, ...said.map(n => n.text)].filter(Boolean);
-  const actionHTML = texts[0] || '';
+  const actionHTML = texts[0] || clothingAction(p);
   const moreHTML = texts.slice(1).join(' ');
   if (!card) card = temperatureCard(p, notes);
   // A pill that would repeat one already in the headline (same icon and value) is dropped.
