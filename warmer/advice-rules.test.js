@@ -316,3 +316,11 @@ test('feels high/low cards show numbers only, no scale picture', () => {
   const r = pillDetailHTML('feelsLow', baseP({ ahead: { feelsMin: { value: -4, hour: 6 } }, tempSeries: tSeries(10, () => 0, () => -3), tempNowIndex: 12 }));
   assert.ok(!r || !/pd-viz/.test(r.html));
 });
+
+test('plain temperature change pills use arrow icons, thermometers stay on feels pills', () => {
+  const lines = buildProse(baseP({ diff: 5, nowTemp: 14, yesterdayNowTemp: 9 })).html;
+  assert.match(lines, /data-pill="change"[^>]*>(?:<span class="pi pi-svg")/);
+  assert.ok(!/thermometer_gain|thermometer_loss/.test(lines));
+  const dn = buildProse(baseP({ diff: -5, nowTemp: 4, yesterdayNowTemp: 9 })).html;
+  assert.match(dn, /data-pill="change"[^>]*><span class="pi pi-svg"/);
+});

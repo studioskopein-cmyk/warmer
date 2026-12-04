@@ -167,7 +167,16 @@ export function coldWordingAccurate(temp) {
 // (button, opens a detail card) and warning (expandable, coral). The detail
 // card content comes from pillDetailHTML() and is shown by index.html.
 const CHEV = '<svg class="pill-chev" width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
-const pillIcon = (name) => `<span class="pi" aria-hidden="true">${name}</span>`;
+// Plain temperature change icons (Figma "temperature_up" / "temperature_down", assets/icons/).
+// Drawn with currentColor so they follow the pill text color. The thermometer glyphs are
+// reserved for feels-like pills.
+const ICON_SVG = {
+  temperature_up: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8.588 5.4L3.688 10.3C3.488 10.5 3.25467 10.5958 2.988 10.5875C2.72133 10.5792 2.488 10.475 2.288 10.275C2.10467 10.075 2.00883 9.84167 2.0005 9.575C1.99217 9.30833 2.088 9.075 2.288 8.875L8.888 2.275C8.988 2.175 9.09633 2.10417 9.213 2.0625C9.32967 2.02083 9.45467 2 9.588 2C9.72133 2 9.84633 2.02083 9.963 2.0625C10.0797 2.10417 10.188 2.175 10.288 2.275L16.888 8.875C17.0713 9.05833 17.163 9.2875 17.163 9.5625C17.163 9.8375 17.0713 10.075 16.888 10.275C16.688 10.475 16.4505 10.575 16.1755 10.575C15.9005 10.575 15.663 10.475 15.463 10.275L10.588 5.4V16.575C10.588 16.8583 10.4922 17.0958 10.3005 17.2875C10.1088 17.4792 9.87133 17.575 9.588 17.575C9.30467 17.575 9.06717 17.4792 8.8755 17.2875C8.68383 17.0958 8.588 16.8583 8.588 16.575V5.4Z" fill="currentColor"/></svg>',
+  temperature_down: '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M8.588 14.1752L3.688 9.2752C3.488 9.0752 3.25467 8.97936 2.988 8.98769C2.72133 8.99603 2.488 9.10019 2.288 9.30019C2.10467 9.50019 2.00883 9.73353 2.0005 10.0002C1.99217 10.2669 2.088 10.5002 2.288 10.7002L8.888 17.3002C8.988 17.4002 9.09633 17.471 9.213 17.5127C9.32967 17.5544 9.45467 17.5752 9.588 17.5752C9.72133 17.5752 9.84633 17.5544 9.963 17.5127C10.0797 17.471 10.188 17.4002 10.288 17.3002L16.888 10.7002C17.0713 10.5169 17.163 10.2877 17.163 10.0127C17.163 9.7377 17.0713 9.50019 16.888 9.30019C16.688 9.10019 16.4505 9.0002 16.1755 9.0002C15.9005 9.0002 15.663 9.10019 15.463 9.30019L10.588 14.1752V3.0002C10.588 2.71686 10.4922 2.47936 10.3005 2.28769C10.1088 2.09603 9.87133 2.0002 9.588 2.0002C9.30467 2.0002 9.06717 2.09603 8.8755 2.28769C8.68383 2.47936 8.588 2.71686 8.588 3.0002V14.1752Z" fill="currentColor"/></svg>',
+};
+const pillIcon = (name) => ICON_SVG[name]
+  ? `<span class="pi pi-svg" aria-hidden="true">${ICON_SVG[name]}</span>`
+  : `<span class="pi" aria-hidden="true">${name}</span>`;
 // kind: 'std' | 'exp' | 'warn'. key: detail id (exp/warn only).
 export function pill({ kind = 'std', icon, value, key = '', label = '' }) {
   if (kind === 'std') return `<span class="pill">${pillIcon(icon)}<span class="pv">${value}</span></span>`;
@@ -175,7 +184,7 @@ export function pill({ kind = 'std', icon, value, key = '', label = '' }) {
   const aria = label ? ` aria-label="${label}"` : '';
   return `<button type="button" class="${cls}" data-pill="${key}" aria-expanded="false"${aria}>${pillIcon(icon)}<span class="pv">${value}</span>${CHEV}</button>`;
 }
-const deltaPill = (diff, unit) => pill({ kind: 'exp', icon: diff > 0 ? 'thermometer_gain' : diff < 0 ? 'thermometer_loss' : 'drag_handle', value: formatDelta(Math.abs(diff), unit), key: 'change', label: `${formatDelta(Math.abs(diff), unit)} ${diff > 0 ? 'warmer' : 'cooler'} than yesterday, details` });
+const deltaPill = (diff, unit) => pill({ kind: 'exp', icon: diff > 0 ? 'temperature_up' : diff < 0 ? 'temperature_down' : 'drag_handle', value: formatDelta(Math.abs(diff), unit), key: 'change', label: `${formatDelta(Math.abs(diff), unit)} ${diff > 0 ? 'warmer' : 'cooler'} than yesterday, details` });
 const eveningPill = (temp, unit) => pill({ kind: 'std', icon: 'wb_twilight', value: formatTemperature(temp, unit || 'C') });
 const windPill = (kmh, label) => pill({ kind: 'exp', icon: 'air', value: `${kmh}km/h`, key: 'wind', label: label || `Wind ${kmh}km/h, details` });
 const feelsPill = (p) => pill({ kind: 'exp', icon: p.feels >= (p.nowTemp ?? p.tMax) ? 'heat' : 'thermostat', value: formatTemperature(p.feels, p.temperatureUnit), key: 'feels', label: 'Feels-like temperature, details' });
