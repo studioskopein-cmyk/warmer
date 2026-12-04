@@ -692,7 +692,7 @@ export function decideDay(p) {
 export function buildProse(p) {
   const d = decideDay(p);
   const actionPart = d.action || d.pills
-    ? `<br><span class="action">${d.action}</span>${d.more ? `<span class="action-more">${d.more}</span>` : ''}${d.pills ? `<span class="pill-row">${d.pills}</span>` : ''}`
+    ? `<span class="action">${d.action}</span>${d.more ? `<span class="action-more">${d.more}</span>` : ''}${d.pills ? `<span class="pill-row">${d.pills}</span>` : ''}`
     : '';
   // Lines flow as one paragraph: a pill that ends up alone on a line is followed
   // by the next words, not by a paragraph break. Only the action starts a new line.

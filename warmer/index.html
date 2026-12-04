@@ -64,7 +64,7 @@ html.evening .big-temp.warmer{background-image:url("data:image/svg+xml;utf8,<svg
 .prose{font-size:40px;font-weight:450;line-height:1.24;letter-spacing:-0.5px;margin-bottom:24px;min-height:180px}
 .prose .g{color:var(--muted-lg)}
 .prose .w{color:var(--text);font-weight:450}
-.prose .action{color:var(--text);font-style:italic;font-weight:400;font-size:36px;font-family:'Gelasio',serif;letter-spacing:-0.05em;line-height:1.1}
+.prose .action{display:block;margin-top:10px;color:var(--text);font-style:italic;font-weight:400;font-size:36px;font-family:'Gelasio',serif;letter-spacing:-0.05em;line-height:1.1}
 .prose .action-more{display:block;margin-top:10px;color:var(--text);font-style:italic;font-weight:400;font-size:22px;font-family:'Gelasio',serif;letter-spacing:-0.03em;line-height:1.2}
 .prose .pill-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;line-height:1}
 .uaddon{display:none;font-style:italic;font-family:'Gelasio',serif;font-size:18px;font-weight:400;color:var(--text);line-height:1.1;letter-spacing:-0.05em;margin-top:6px;opacity:0.85}
@@ -188,7 +188,7 @@ html.evening .pager,html.evening .list-btn{background:rgba(255,255,255,.1);borde
 @media (prefers-reduced-motion:reduce){#dayScreen.slide-l,#dayScreen.slide-r{animation:none}}
 
 /* ---- Pill system (Figma): standard / expandable / warning ---- */
-.pill{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 10px;border:1px solid var(--pill-bd);border-radius:9999px;background:none;color:var(--text);font-family:'Aspekta','DM Sans',sans-serif;font-size:18px;font-weight:500;line-height:20px;font-style:normal;letter-spacing:0;white-space:nowrap;vertical-align:middle;position:relative;top:-2px;margin:0 3px}
+.pill{display:inline-flex;align-items:center;gap:3px;height:32px;padding:0 8px;border:1px solid var(--pill-bd);border-radius:9999px;background:none;color:var(--text);font-family:'Aspekta','DM Sans',sans-serif;font-size:18px;font-weight:500;line-height:20px;font-style:normal;letter-spacing:0;white-space:nowrap;vertical-align:middle;position:relative;top:-2px;margin:0 3px}
 .pill .pi{font-family:'Material Symbols Rounded';font-weight:400;font-size:20px;line-height:20px;width:20px;height:20px;overflow:hidden;display:inline-block;flex-shrink:0;font-feature-settings:'liga';-webkit-font-feature-settings:'liga';font-style:normal;letter-spacing:normal;text-transform:none;direction:ltr}
 .pill-chev{flex-shrink:0;transition:transform .2s ease}
 .pill .pi-svg svg{display:block;width:20px;height:20px}
@@ -198,7 +198,7 @@ html.evening .pager,html.evening .list-btn{background:rgba(255,255,255,.1);borde
 .pill-x:focus:not(:focus-visible){outline:none}
 .pill-x[aria-expanded=true] .pill-chev{transform:rotate(180deg)}
 .pill-warn{background:var(--warn-bg);border-color:var(--warn-bd);color:var(--coral-t)}
-.pill-detail{margin:12px 0 20px;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--card-bg);border:1px solid var(--card-bd);border-radius:16px;font-family:'Aspekta','DM Sans',sans-serif;font-size:14px;font-weight:450;font-style:normal;line-height:1.1;letter-spacing:-0.02em;color:var(--text)}
+.pill-detail{margin:12px 0;padding:16px;display:flex;flex-direction:column;gap:12px;background:var(--card-bg);border:1px solid var(--card-bd);border-radius:16px;font-family:'Aspekta','DM Sans',sans-serif;font-size:14px;font-weight:450;font-style:normal;line-height:1.1;letter-spacing:-0.02em;color:var(--text)}
 .pill-detail[hidden]{display:none}
 .pill-detail.warn{border-color:var(--warn-bd)}
 .pill-detail p{margin:0}
@@ -261,6 +261,8 @@ html.evening .pager,html.evening .list-btn{background:rgba(255,255,255,.1);borde
 .rain-radar{display:inline-block;margin:10px 14px 0;font-size:13px;color:var(--text);text-decoration:underline;text-underline-offset:3px}
 .rain-panel{margin:0 0 28px;padding:14px 0 12px;background:var(--surface);border:1px solid var(--chip-bd);border-radius:12px}
 .rain-panel[hidden]{display:none}
+.prose .rain-panel{margin:12px 0}
+.prose .pill-detail+.action,.prose .rain-panel+.action{margin-top:0}
 .rain-chart{display:flex;--bt:22px;--bh:72px;--f-rain:.34;--f-heavy:.67}
 .rain-axis{position:relative;flex:0 0 58px;margin-left:10px;font-size:11px;line-height:1.1;color:var(--muted)}
 .rain-axis span{position:absolute;left:0;transform:translateY(-50%);white-space:nowrap}
@@ -590,9 +592,19 @@ function renderFlow(p){
 // ---- Rain panel ----
 let rainOpen=false;
 const RAIN_WORDS={dry:'Dry',drizzle:'A few drops',rain:'Rain',heavy:'Heavy rain'};
-function setRainOpen(open){
+// The rain panel sits under the sentence that holds its pill, like every other pill card.
+function parkRainPanel(){
+  const rp=document.getElementById('rainPanel'),ua=document.getElementById('uaddon');
+  if(rp&&ua&&rp.previousElementSibling!==ua)ua.after(rp);
+}
+function setRainOpen(open,btn){
   rainOpen=open;
-  document.getElementById('rainPanel').hidden=!open;
+  const rp=document.getElementById('rainPanel');
+  if(open){
+    const b=btn||document.querySelector('#prose .pill-x[data-pill="rain"]');
+    if(b)placePillDetail(rp,document.getElementById('prose'),b);
+  }else parkRainPanel();
+  rp.hidden=!open;
   syncPills();
   if(open){closePillDetail();scrollRainToEvent()}
 }
@@ -612,7 +624,7 @@ function closePillDetail(){
   syncPills();
 }
 function togglePill(key,btn){
-  if(key==='rain'){if(openPillKey)closePillDetail();setRainOpen(!rainOpen);return}
+  if(key==='rain'){if(openPillKey)closePillDetail();setRainOpen(!rainOpen,btn);return}
   if(openPillKey===key){closePillDetail();return}
   const d=latestWeather&&pillDetailHTML(key,latestWeather);if(!d)return;
   if(rainOpen)setRainOpen(false);
@@ -649,7 +661,7 @@ function rainBarHeight(mm){
 function renderRainPanel(p){
   const cols=document.getElementById('rainCols');
   const event=findRainEvent(p.rainSeries,p.nowHour);
-  if(!event){cols.innerHTML='';rainOpen=false;document.getElementById('rainPanel').hidden=true;return}
+  if(!event){cols.innerHTML='';rainOpen=false;parkRainPanel();document.getElementById('rainPanel').hidden=true;return}
   const hourly=avgRainHourly(p.hourlyByModel),hours=p.hourlyByModel[0].hourly;
   const dayOf=t=>new Intl.DateTimeFormat('en-US',{timeZone:p.timeZone,weekday:'short'}).format(new Date(t*1000));
   let prevDay=null,firstRainy=-1;
@@ -712,7 +724,7 @@ function wireFlowTouch(){wireChart('flowSvg',drawFlowMarker,()=>flowCtx)}
 function renderAdviceLine(p){
   const{html:proseHTML,selected}=buildProse(p);
   const hasAction=proseHTML.includes('class="action"');
-  const pe=document.getElementById('prose');parkPillDetail(document.getElementById('pillDetail'),pe);pe.innerHTML=proseHTML;pe.classList.add('fu');
+  const pe=document.getElementById('prose');parkPillDetail(document.getElementById('pillDetail'),pe);parkRainPanel();pe.innerHTML=proseHTML;pe.classList.add('fu');
   closePillDetail();syncPills();
   const add=buildAddendum(p,hasAction);
   const uel=document.getElementById('uaddon');
@@ -943,7 +955,7 @@ async function showDay(id){
   document.getElementById('dayScreen').hidden=false;
   document.getElementById('listBtn').hidden=false;
   renderPager();window.scrollTo(0,0);
-  flowCtx=null;rainOpen=false;closePillDetail();
+  flowCtx=null;rainOpen=false;closePillDetail();parkRainPanel();
   document.getElementById('rainPanel').hidden=true;
   setChartOpen('flow',false);
   document.getElementById('flowTitleInfoBtn').setAttribute('aria-expanded','false');
